@@ -17,6 +17,10 @@ class Inventory {
  private static final RowMapper<Product> ROW=(r,n)->new Product(r.getObject("id",UUID.class),r.getString("sku"),r.getString("name"),r.getBigDecimal("price"),r.getInt("stock"));
  Inventory(JdbcTemplate db,Outbox outbox){this.db=db;this.outbox=outbox;}
  List<Product> list(int limit,int offset){return db.query("select * from products order by sku limit ? offset ?",ROW,limit,offset);}
+ Product get(UUID id) {
+  return db.query("select * from products where id=?", ROW, id).stream().findFirst()
+      .orElseThrow(() -> new Problem(404, "NOT_FOUND", "Product not found"));
+ }
  @Transactional public Product create(String sku,String name,BigDecimal price,int stock){
   UUID id=UUID.randomUUID();db.update("insert into products values(?,?,?,?,?)",id,sku,name,price,stock);return new Product(id,sku,name,price,stock);
  }
@@ -41,6 +45,7 @@ class InventoryApi{
  record ProductInput(@NotBlank @Size(max=50) String sku,@NotBlank @Size(max=160) String name,@NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal price,@Min(0) @Max(1000000) int stock){}
  record Restock(@Min(1) @Max(100000) int quantity){}
  @GetMapping List<Inventory.Product> list(@RequestParam(defaultValue="50") int limit,@RequestParam(defaultValue="0") int offset){return service.list(Math.clamp(limit,1,100),Math.max(0,offset));}
+ @GetMapping("/{id}") Inventory.Product get(@PathVariable UUID id) { return service.get(id); }
  @PostMapping @ResponseStatus(org.springframework.http.HttpStatus.CREATED) Inventory.Product create(@Valid @RequestBody ProductInput r){return service.create(r.sku(),r.name(),r.price(),r.stock());}
  @PostMapping("/{id}/restocks") Inventory.Product restock(@PathVariable UUID id,@Valid @RequestBody Restock r){return service.restock(id,r.quantity());}
 }

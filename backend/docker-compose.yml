@@ -35,8 +35,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
-    volumes: [kafka-data:/tmp/kraft-combined-logs]
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: [kafka-data:/var/lib/kafka/data]
     healthcheck:
       test: ["CMD-SHELL","/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null"]
       interval: 5s
@@ -63,11 +63,20 @@ services:
       DATABASE_URL: jdbc:postgresql://postgres:5432/notifications
       KAFKA_BOOTSTRAP: kafka:9092
     ports: ["127.0.0.1:8084:8080"]
+  order-details:
+    build:
+      context: ./order-details
+      dockerfile: ../Dockerfile
+    environment:
+      ORDERS_BASE_URL: http://orders:8080
+      INVENTORY_BASE_URL: http://inventory:8080
+      UPSTREAM_TIMEOUT: 2s
+    depends_on: [orders, inventory]
   gateway:
     image: nginx:1.27-alpine
     volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
     ports: ["127.0.0.1:8085:80"]
-    depends_on: [inventory,orders,notifications]
+    depends_on: [inventory,orders,notifications,order-details]
 volumes:
   database:
   kafka-data:

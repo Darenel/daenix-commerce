@@ -27,13 +27,33 @@ Use the prefix `/api/v1`. List endpoints return arrays and accept `limit` (1–1
 
 | Method | Path | Result |
 | --- | --- | --- |
+| GET | /products/{id} | Product by ID (404 if missing) |
 | GET | /products | Inventory, sorted by SKU |
 | POST | /products | Create a product with a unique SKU, name, positive price and initial stock. Returns 201. |
 | POST | /products/{id}/restocks | Add a positive number of units. Repeating the request adds stock again. |
 | GET | /orders | Order list |
 | GET | /orders/{id} | Current status and total |
+| GET | /orders/{id}/detail | Order and current product, combined by the WebFlux read service |
 | POST | /orders | Submit customer, productId and quantity (1–100). Returns 202. |
 | POST | /orders/{id}/simulated-payment | Mark a confirmed order as paid |
 | GET | /notifications | Persisted order status changes |
 
 Order creation requires an `Idempotency-Key`. Reuse it for the same request. A different payload with the same key returns 409. The total is null while pending or rejected.
+
+## Reactive order detail
+
+Through the gateway, GET `/api/v1/orders/{id}/detail` calls orders and then inventory
+over HTTP using Spring WebFlux and WebClient. The response has `order`, `product`
+and `productState`. Product price and stock reflect the current catalog; the order
+retains its recorded total. Each upstream call has its own timeout (default 2 s).
+
+| Upstream outcome | Detail response |
+| --- | --- |
+| Both reads succeed | 200, AVAILABLE with the product |
+| Inventory returns 404 | 200, MISSING with a null product |
+| Inventory times out or is unavailable | 200, UNAVAILABLE with a null product |
+| Order does not exist | 404 |
+| Orders times out / is unavailable | 504 / 502 |
+
+The read service runs on Reactor Netty and has no database or Kafka dependency.
+Run `mvn -B -f order-details/pom.xml verify` from the backend directory for its HTTP tests.
