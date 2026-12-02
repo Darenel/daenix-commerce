@@ -1,0 +1,37 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: daenix-commerce
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/daenix_commerce}
+    username: ${DATABASE_USER:demo}
+    password: ${DATABASE_PASSWORD:demo-local-only}
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+app:
+  role: ${SERVICE_ROLE:inventory}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+springdoc:
+  swagger-ui:
+    path: /docs
