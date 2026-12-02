@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { inferRejection, OrderDetailPage } from './OrderDetail';
+import { OrderDetailPage } from './OrderDetail';
 import { mockFetch, PRODUCTS, renderRoute } from '../test/utils';
 import type { Order } from '../api/types';
 
@@ -18,8 +18,7 @@ const base: Order = {
 
 function setup(order: Order, payReply?: { status: number; body?: unknown }) {
   const { calls } = mockFetch((call) => {
-    if (call.method === 'GET' && call.url.startsWith('/api/v1/products')) return { status: 200, body: PRODUCTS };
-    if (call.method === 'GET' && call.url === `/api/v1/orders/${ID}`) return { status: 200, body: order };
+    if (call.method === 'GET' && call.url === `/api/v1/orders/${ID}/detail`) return { status: 200, body: { order, product: PRODUCTS[0], productState: 'AVAILABLE' } };
     if (call.method === 'POST' && call.url === `/api/v1/orders/${ID}/simulated-payment`) return payReply;
     return undefined;
   });
@@ -54,6 +53,21 @@ describe('Order details', () => {
     expect(await screen.findByText(/did not have enough stock/)).toBeInTheDocument();
   });
 
+  it('keeps the order visible and retries when inventory recovers', async () => {
+    const user = userEvent.setup();
+    let slow = true;
+    mockFetch(({ url }) => {
+      if (url !== `/api/v1/orders/${ID}/detail`) return undefined;
+      const detail = { order: { ...base, status: 'CONFIRMED' }, product: slow ? null : PRODUCTS[0], productState: slow ? 'UNAVAILABLE' : 'AVAILABLE' };
+      return { status: 200, body: detail };
+    });
+    renderRoute(<OrderDetailPage />, { path: '/orders/:id', url: `/orders/${ID}` });
+    expect(await screen.findByText('Demo Customer')).toBeInTheDocument();
+    slow = false;
+    await user.click(screen.getByRole('button', { name: 'Retry product lookup' }));
+    expect(await screen.findByText(/DEMO-BB-01 · Blind Box Demo/)).toBeInTheDocument();
+  });
+
   it('shows an explicit error for a missing order', async () => {
     mockFetch((call) => {
       if (call.url.startsWith('/api/v1/products')) return { status: 200, body: PRODUCTS };
@@ -62,16 +76,5 @@ describe('Order details', () => {
     renderRoute(<OrderDetailPage />, { path: '/orders/:id', url: `/orders/${ID}` });
     expect(await screen.findByText('Order not found')).toBeInTheDocument();
     expect(screen.getByText('No order exists with this ID.')).toBeInTheDocument();
-  });
-});
-
-describe('inferRejection', () => {
-  const rejected = { ...base, status: 'REJECTED' as const };
-  it('reports a missing product only with a complete catalog', () => {
-    const missing = { ...rejected, productId: 'no-existe' };
-    expect(inferRejection(missing, { items: PRODUCTS, complete: true, pages: 1 })).toBe('PRODUCT_MISSING');
-    expect(inferRejection(missing, { items: PRODUCTS, complete: false, pages: 50 })).toBe('UNKNOWN');
-    expect(inferRejection(rejected, { items: PRODUCTS, complete: true, pages: 1 })).toBe('INSUFFICIENT_STOCK');
-    expect(inferRejection(rejected, undefined)).toBe('UNKNOWN');
   });
 });

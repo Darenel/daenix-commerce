@@ -4,7 +4,7 @@ A local inventory and order dashboard built with React, TypeScript and Vite.
 
 ![Order counts by status, recent orders and low-stock products](docs/screenshots/dashboard.png)
 
-Three Spring Boot services handle inventory, orders and notifications. Nginx routes API requests on port 8085. Kafka carries reservation requests and order status changes.
+Three Spring Boot services handle inventory, orders and notifications. Nginx routes API requests on port 8085. Kafka carries reservation requests and order status changes. The order detail screen uses a Spring WebFlux service with WebClient to combine the order and its product over HTTP; it can still show the order if inventory is slow.
 
 ## Run locally
 

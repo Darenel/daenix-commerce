@@ -3,6 +3,7 @@ import type {
   CreateOrderInput,
   Notification,
   Order,
+  OrderDetail,
   PageParams,
   Product,
   ProductInput,
@@ -24,8 +25,8 @@ export const api = {
   listOrders: (page: PageParams, signal?: AbortSignal) =>
     request<Order[]>(`/orders${toQuery({ limit: page.limit, offset: page.offset })}`, { signal }),
 
-  getOrder: (orderId: Uuid, signal?: AbortSignal) =>
-    request<Order>(`/orders/${id(orderId)}`, { signal }),
+  getOrderDetail: (orderId: Uuid, signal?: AbortSignal) =>
+    request<OrderDetail>(`/orders/${id(orderId)}/detail`, { signal }),
 
   createOrder: (input: CreateOrderInput, idempotencyKey: string) =>
     request<Order>('/orders', {

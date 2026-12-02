@@ -48,7 +48,6 @@ export function NewOrderPage() {
     mutationFn: ({ intent, input }: Submission) => api.createOrder(input, intent.key),
     onSuccess: (order) => {
       intentRef.current = null;
-      queryClient.setQueryData(queryKeys.order(order.id), order);
       void queryClient.invalidateQueries({ queryKey: queryKeys.orders });
       navigate(`/orders/${order.id}`, { state: { created: true } });
     },

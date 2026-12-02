@@ -34,6 +34,12 @@ export interface Order {
   createdAt: IsoDateTime;
 }
 
+export interface OrderDetail {
+  order: Order;
+  product: Product | null;
+  productState: 'AVAILABLE' | 'MISSING' | 'UNAVAILABLE';
+}
+
 export interface CreateOrderInput {
   customer: string;
   productId: Uuid;

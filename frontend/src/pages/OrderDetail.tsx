@@ -3,9 +3,8 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
-import { queryKeys, useAllProducts } from '../api/queries';
-import type { Order, Product } from '../api/types';
-import type { Collected } from '../api/fetchAll';
+import { queryKeys } from '../api/queries';
+import type { OrderDetail } from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState, InlineAlert, Loading } from '../components/States';
 import { StatusBadge } from '../components/StatusBadge';
@@ -14,33 +13,23 @@ import { formatDateTime } from '../lib/format';
 import { formatPEN } from '../lib/money';
 import { nextPollInterval, POLL_INTERVAL_MS, POLL_TIMEOUT_MS } from '../lib/polling';
 
-export type RejectionReason = 'PRODUCT_MISSING' | 'INSUFFICIENT_STOCK' | 'UNKNOWN';
-
-export function inferRejection(order: Order, catalog: Collected<Product> | undefined): RejectionReason {
-  if (!catalog) return 'UNKNOWN';
-  const found = catalog.items.some((p) => p.id === order.productId);
-  if (found) return 'INSUFFICIENT_STOCK';
-  return catalog.complete ? 'PRODUCT_MISSING' : 'UNKNOWN';
-}
-
 export function OrderDetailPage() {
   const { id = '' } = useParams();
   const location = useLocation();
   const justCreated = Boolean((location.state as { created?: boolean } | null)?.created);
   const queryClient = useQueryClient();
-  const products = useAllProducts();
 
   const [pollStart, setPollStart] = useState(() => Date.now());
   const [timedOut, setTimedOut] = useState(false);
 
   const query = useQuery({
     queryKey: queryKeys.order(id),
-    queryFn: ({ signal }) => api.getOrder(id, signal),
+    queryFn: ({ signal }) => api.getOrderDetail(id, signal),
     enabled: id !== '',
-    refetchInterval: (q) => (timedOut ? false : nextPollInterval(q.state.data?.status, pollStart, Date.now())),
+    refetchInterval: (q) => (timedOut ? false : nextPollInterval(q.state.data?.order.status, pollStart, Date.now())),
   });
 
-  const status = query.data?.status;
+  const status = query.data?.order.status;
 
   useEffect(() => {
     if (status !== 'PENDING') {
@@ -72,7 +61,7 @@ export function OrderDetailPage() {
   const pay = useMutation({
     mutationFn: () => api.paySimulated(id),
     onSuccess: (order) => {
-      queryClient.setQueryData(queryKeys.order(order.id), order);
+      queryClient.setQueryData<OrderDetail>(queryKeys.order(order.id), (detail) => detail && { ...detail, order });
       void queryClient.invalidateQueries({ queryKey: queryKeys.ordersAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
       setConfirmingPay(false);
@@ -95,8 +84,7 @@ export function OrderDetailPage() {
     );
   }
 
-  const order = query.data;
-  const product = products.data?.items.find((p) => p.id === order.productId);
+  const { order, product, productState } = query.data;
 
   return (
     <section aria-labelledby="order-title" className="page page--narrow">
@@ -118,7 +106,12 @@ export function OrderDetailPage() {
         <div>
           <dt>Product</dt>
           <dd>
-            {product ? `${product.sku} · ${product.name}` : products.isPending ? 'Loading…' : <code>{order.productId}</code>}
+            {product ? `${product.sku} · ${product.name}` : <code>{order.productId}</code>}
+            {productState === 'UNAVAILABLE' && (
+              <p>Product information is temporarily unavailable.{' '}
+                <button type="button" className="btn btn--ghost" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry product lookup</button>
+              </p>
+            )}
           </dd>
         </div>
         <div><dt>Quantity</dt><dd>{order.quantity}</dd></div>
@@ -175,7 +168,7 @@ export function OrderDetailPage() {
           </div>
         )}
 
-        {order.status === 'REJECTED' && <RejectedPanel reason={inferRejection(order, products.data)} />}
+        {order.status === 'REJECTED' && <RejectedPanel productState={productState} />}
 
         {order.status === 'PAID' && (
           <div className="status-panel status-panel--paid" role="status">
@@ -220,16 +213,16 @@ export function OrderDetailPage() {
   );
 }
 
-function RejectedPanel({ reason }: { reason: RejectionReason }) {
+function RejectedPanel({ productState }: Pick<OrderDetail, 'productState'>) {
   return (
     <div className="status-panel status-panel--rejected" role="status">
       <div>
         <p><strong>Order rejected.</strong></p>
-        {reason === 'INSUFFICIENT_STOCK' && (
+        {productState === 'AVAILABLE' && (
           <p>Inventory did not have enough stock to fill this order.</p>
         )}
-        {reason === 'PRODUCT_MISSING' && <p>The product is missing from inventory.</p>}
-        {reason === 'UNKNOWN' && <p>Insufficient stock or missing product.</p>}
+        {productState === 'MISSING' && <p>The product is missing from inventory.</p>}
+        {productState === 'UNAVAILABLE' && <p>Insufficient stock or missing product.</p>}
         <p className="muted small">
           The reason is inferred from the current catalog. No stock was deducted and no total was calculated.
         </p>
